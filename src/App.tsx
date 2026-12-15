@@ -16,7 +16,16 @@ function App() {
   const loadProfile=async(u:any)=>{ if(!u){setUser(null);setProfile(null);return;} setUser(u); const {data,error}=await supabase.from('profiles').select('*').eq('id',u.id).single(); if(error){say(error.message);return;} setProfile(data as Profile); };
   useEffect(()=>{ if(!isConfigured)return; supabase.auth.getSession().then(({data})=>loadProfile(data.session?.user)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{void loadProfile(s?.user)}); return()=>subscription.unsubscribe(); },[]);
   useEffect(()=>{const f=()=>setPage(location.hash.slice(1)||'/');window.addEventListener('hashchange',f);return()=>window.removeEventListener('hashchange',f)},[]);
-  const invoke=async(action:string,body:Record<string,unknown>={})=>{const {data,error}=await supabase.functions.invoke('manage-account',{body:{action,...body}});if(error)throw new Error(data?.error||error.message);if(data?.error)throw new Error(data.error);return data;};
+  const invoke=async(action:string,body:Record<string,unknown>={})=>{
+    const {data,error}=await supabase.functions.invoke('manage-account',{body:{action,...body}});
+    if(error){
+      const response=(error as unknown as {context?:Response}).context;
+      const detail=response?await response.clone().json().catch(()=>null):null;
+      throw new Error(detail?.error||data?.error||error.message);
+    }
+    if(data?.error)throw new Error(data.error);
+    return data;
+  };
   const run=async(fn:()=>Promise<unknown>,done?:string)=>{setBusy(true);try{await fn();if(done)say(done)}catch(e){say(messageOf(e))}finally{setBusy(false)}};
   const signOut=()=>run(async()=>{await supabase.auth.signOut();location.hash='/'});
   if(!isConfigured)return <main className="center"><h1>🏁 Autódromo Maqueen GP</h1><p>Falta configurar a ligação à base de dados. Segue o README e define as variáveis <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code>.</p></main>;
